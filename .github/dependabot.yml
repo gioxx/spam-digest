@@ -1,19 +1,5 @@
 version: 2
 updates:
-  # Python dependencies in backend/
-  - package-ecosystem: "pip"
-    directory: "/"
-    schedule:
-      interval: "weekly"
-    open-pull-requests-limit: 5
-    rebase-strategy: "auto"
-    labels:
-      - "dependencies"
-      - "python"
-    commit-message:
-      prefix: "chore"
-      include: "scope"
-
   # Dockerfile in root
   - package-ecosystem: "docker"
     directory: "/"
