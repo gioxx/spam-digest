@@ -1,6 +1,7 @@
 """HTTP layer: delete-spam flow, dashboard actions, headers, optional login."""
 
 import base64
+import datetime
 import http.client
 import os
 import threading
@@ -10,7 +11,10 @@ import urllib.parse
 
 from support import EMAIL, FakeMail, WebServer, read_mailbox, reset_data, shared, ss, write_state
 
-RUN_TS = "2026-11-08 08:00"
+# Relative to today: delete links expire, so fixed dates would break the tests.
+_NOW = datetime.datetime.now()
+RUN_TS = (_NOW - datetime.timedelta(days=1)).strftime("%Y-%m-%d %H:%M")
+OLDER_TS = (_NOW - datetime.timedelta(days=2)).strftime("%Y-%m-%d %H:%M")
 
 
 class WebTests(unittest.TestCase):
@@ -49,8 +53,8 @@ class WebTests(unittest.TestCase):
 
     # --- delete confirmed spam -------------------------------------------
     def test_delete_link_from_older_digest_is_refused(self):
-        token = shared.sign_delete_token(self.secret, EMAIL, "2026-11-07 08:00")
-        ok, msg, _, _ = ss._check_delete_link(EMAIL, "2026-11-07 08:00", token)
+        token = shared.sign_delete_token(self.secret, EMAIL, OLDER_TS)
+        ok, msg, _, _ = ss._check_delete_link(EMAIL, OLDER_TS, token)
         self.assertFalse(ok)
         self.assertIn("older digest", msg)
 
@@ -98,6 +102,12 @@ class WebTests(unittest.TestCase):
         self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
         self.assertIn("action='/action/run-now'", body)
         self.assertNotIn("href='/action/run-now'", body)
+
+    def test_version_is_shown_only_in_the_footer(self):
+        body = self.req("GET", "/")[2]
+        header, footer = body.split("</header>", 1)[0], body.split("<footer>", 1)[1]
+        self.assertNotIn(f">v{ss.APP_VERSION}<", header)
+        self.assertIn(f">v{ss.APP_VERSION}<", footer)
 
     def test_unknown_and_lookalike_paths_are_404(self):
         self.assertEqual(self.req("GET", "/nope")[0], 404)
@@ -219,6 +229,33 @@ class WebTests(unittest.TestCase):
         for _ in range(ss._AUTH_FAIL_MAX + 3):
             self.assertEqual(self.req("GET", "/")[0], 401)
         self.assertEqual(self.req("GET", "/", auth="admin:s3cret")[0], 200)
+
+    # --- filters page ----------------------------------------------------
+    def test_filter_previews_submit_to_their_result(self):
+        """Each preview button targets the anchor of the result it produces (#54)."""
+        orig = ss._get_mailbox_configs, ss._fetch_spam_headers
+        ss._get_mailbox_configs = lambda: [{"email_address": EMAIL}]
+        try:
+            nonce = shared.get_or_create_nonce(EMAIL, shared.PURPOSE_FILTERS)
+            token = shared.sign_mgmt_token(self.secret, shared.PURPOSE_FILTERS, EMAIL, nonce)
+            url = "/filters?" + urllib.parse.urlencode({"email": EMAIL, "token": token})
+            headers = [{"from": "a@good.com", "subject": "hi"}]
+            for action, prefix, anchor in (("preview", "", "preview-result"),
+                                           ("preview_allowlist", "al_", "allowlist-preview-result")):
+                page = self.req("GET", url)[2]
+                self.assertRegex(page, f"value='{action}' formaction='[^']+#{anchor}'")
+                self.assertNotIn(f"id='{anchor}'", page)
+                form = {"action": action, prefix + "rule_type": "sender_domain", prefix + "value": "good.com"}
+                for result, text in (((headers, None), "Preview: 1 email(s)"),
+                                     (([], None), "Preview: 0 email(s)"),
+                                     ((None, "IMAP down"), "Preview failed: IMAP down")):
+                    ss._fetch_spam_headers = lambda email, limit=300, result=result: result
+                    status, _, page = self.req("POST", url, form=form)
+                    self.assertEqual(status, 200)
+                    self.assertEqual(page.count(f"id='{anchor}'"), 1)
+                    self.assertIn(text, page)
+        finally:
+            ss._get_mailbox_configs, ss._fetch_spam_headers = orig
 
 
 if __name__ == "__main__":

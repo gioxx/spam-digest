@@ -924,7 +924,7 @@ def _render_filters_page(email, token, rules, allowlist_rules=None, preview=None
         prefill_value = preview.get("value", "") or ""
         if preview.get("error"):
             preview_html = (
-                f"<div style='margin:1rem 0;padding:0.75rem 1rem;background:var(--err-dim);"
+                f"<div id='preview-result' class='preview-result' style='margin:1rem 0;padding:0.75rem 1rem;background:var(--err-dim);"
                 f"border:1px solid var(--err-border);border-radius:var(--radius);color:var(--err);"
                 f"font-size:0.875rem'>Preview failed: {escape(preview['error'])}</div>"
             )
@@ -948,7 +948,7 @@ def _render_filters_page(email, token, rules, allowlist_rules=None, preview=None
                 )
             color = "var(--ok)" if total > 0 else "var(--muted)"
             preview_html = (
-                f"<div style='margin:1rem 0;padding:0.75rem 1rem;background:var(--surface2);"
+                f"<div id='preview-result' class='preview-result' style='margin:1rem 0;padding:0.75rem 1rem;background:var(--surface2);"
                 f"border:1px solid var(--border);border-radius:var(--radius)'>"
                 f"<div style='color:{color};font-weight:600;font-size:0.875rem;margin-bottom:0.5rem'>"
                 f"Preview: {total} email(s) in the current spam folder would match this rule.</div>"
@@ -988,6 +988,7 @@ def _render_filters_page(email, token, rules, allowlist_rules=None, preview=None
         + _type_select("rule_type", prefill_type)
         + _value_input("value", prefill_value, "e.g. spam@bad.com  OR  bad.com  OR  SPECIAL OFFER")
         + "<button type='submit' name='action' value='preview' "
+        f"formaction='{form_action}#preview-result' "
         "style='background:transparent;color:var(--accent);border:1px solid var(--accent);"
         "padding:0.45rem 1rem;border-radius:0.375rem;font-size:0.8125rem;cursor:pointer;"
         "font-weight:500'>Preview matches</button>"
@@ -1008,7 +1009,7 @@ def _render_filters_page(email, token, rules, allowlist_rules=None, preview=None
         al_prefill_value = al_preview.get("value", "") or ""
         if al_preview.get("error"):
             al_preview_html = (
-                f"<div style='margin:1rem 0;padding:0.75rem 1rem;background:var(--err-dim);"
+                f"<div id='allowlist-preview-result' class='preview-result' style='margin:1rem 0;padding:0.75rem 1rem;background:var(--err-dim);"
                 f"border:1px solid var(--err-border);border-radius:var(--radius);color:var(--err);"
                 f"font-size:0.875rem'>Preview failed: {escape(al_preview['error'])}</div>"
             )
@@ -1032,7 +1033,7 @@ def _render_filters_page(email, token, rules, allowlist_rules=None, preview=None
                 )
             al_color = "var(--ok)" if al_total > 0 else "var(--muted)"
             al_preview_html = (
-                f"<div style='margin:1rem 0;padding:0.75rem 1rem;background:var(--surface2);"
+                f"<div id='allowlist-preview-result' class='preview-result' style='margin:1rem 0;padding:0.75rem 1rem;background:var(--surface2);"
                 f"border:1px solid var(--border);border-radius:var(--radius)'>"
                 f"<div style='color:{al_color};font-weight:600;font-size:0.875rem;margin-bottom:0.5rem'>"
                 f"Preview: {al_total} email(s) in the current spam folder would match this allowlist rule.</div>"
@@ -1081,6 +1082,7 @@ def _render_filters_page(email, token, rules, allowlist_rules=None, preview=None
         + _type_select("al_rule_type", al_prefill_type)
         + _value_input("al_value", al_prefill_value, "e.g. trusted@good.com  OR  good.com  OR  newsletter")
         + "<button type='submit' name='action' value='preview_allowlist' "
+        f"formaction='{form_action}#allowlist-preview-result' "
         "style='background:transparent;color:var(--accent);border:1px solid var(--accent);"
         "padding:0.45rem 1rem;border-radius:0.375rem;font-size:0.8125rem;cursor:pointer;"
         "font-weight:500'>Preview matches</button>"
@@ -1410,6 +1412,8 @@ body { background: var(--bg); color: var(--text); font-family: var(--font); font
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
 header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 1rem 2rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; position: sticky; top: 0; z-index: 100; backdrop-filter: saturate(140%) blur(6px); }
+/* Anchor target: keep it clear of the sticky header. */
+.preview-result { scroll-margin-top: 6rem; }
 .page-notice { margin: 0 0 1rem; padding: .75rem 1rem; border-radius: .5rem; font-size: .875rem; border: 1px solid transparent; border-left-width: 3px; transition: opacity .35s ease, transform .35s ease, margin .35s ease, padding .35s ease, max-height .35s ease; overflow: hidden; }
 .page-notice.ok  { background: var(--ok-dim);  border-color: var(--ok-border);  border-left-color: var(--ok);  color: var(--ok); }
 .page-notice.err { background: var(--err-dim); border-color: var(--err-border); border-left-color: var(--err); color: var(--err); }
@@ -1610,7 +1614,6 @@ def _page_shell(page_title, subtitle_html, body_html,
         '</head><body>'
         f'<header><a href="/" class="logo" title="Back to dashboard">{_SHIELD_ICON}'
         '<h1>Spam <em>Digest</em></h1>'
-        f"<span class='badge badge-muted' style='font-size:.68rem;margin-left:.25rem'>v{APP_VERSION}</span>"
         '</a>'
         f"<div class='meta'>{subtitle_html}</div></header>"
         f'{body_html}'
