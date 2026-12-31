@@ -5,7 +5,7 @@ import os
 import stat
 import unittest
 
-from support import EMAIL, FakeMail, mail, read_mailbox, reset_data, sd, shared, ss
+from support import EMAIL, FakeMail, mail, read_mailbox, reset_data, sd, shared, ss, write_state
 
 
 def _run(status="success", emails=(), folder="Spam", uidvalidity=42):
@@ -37,6 +37,20 @@ class StateTests(unittest.TestCase):
         self.assertEqual(mb["uncertain_emails"], [])
         self.assertNotIn("spam_run_ts", mb)
         self.assertEqual(mb["status"], "error")
+
+    def test_removed_mailboxes_are_dropped_from_state(self):
+        def addresses():
+            with open(shared.STATE_FILE) as f:
+                return {m["email_address"] for m in json.load(f)["mailboxes"]}
+
+        write_state([{"email_address": "removed@example.com", "status": "error"},
+                     {"email_address": "other@example.com", "status": "success"}])
+        # Without a usable configuration nothing is dropped.
+        sd.save_state([_run()], "t1", 0, configured=set())
+        self.assertEqual(addresses(), {EMAIL, "other@example.com", "removed@example.com"})
+        # A run for one mailbox (--only) keeps the other configured one.
+        sd.save_state([_run()], "t2", 0, configured={EMAIL, "other@example.com"})
+        self.assertEqual(addresses(), {EMAIL, "other@example.com"})
 
     def test_state_written_atomically(self):
         sd.save_state([_run()], "t", 0)
