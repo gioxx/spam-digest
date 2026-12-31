@@ -958,7 +958,7 @@ def _review_entries(result, label):
     ]
 
 
-def save_state(results, generated_at, total_count):
+def save_state(results, generated_at, total_count, configured=None):
     """Merge this run's per-mailbox results into the state file.
 
     Runs under shared.data_lock() and writes atomically, so it cannot
@@ -966,6 +966,10 @@ def save_state(results, generated_at, total_count):
     mailbox fetch failed, the actionable lists (confirmed spam UIDs,
     uncertain/safe review lists) are cleared: the previous UIDs cannot be
     verified against the current mailbox.
+
+    `configured` lists the addresses of every configured mailbox, not just
+    the ones in this run (see --only). Entries of mailboxes no longer in the
+    configuration are dropped; when it is empty or None nothing is dropped.
     """
     with shared.data_lock():
         existing_mailboxes = {}
@@ -980,6 +984,9 @@ def save_state(results, generated_at, total_count):
             pass
         except (OSError, json.JSONDecodeError) as e:
             logging.warning("State file %s unreadable (%s); starting fresh.", STATE_FILE, e)
+
+        if configured:
+            existing_mailboxes = {a: mb for a, mb in existing_mailboxes.items() if a in configured}
 
         for r in results:
             addr = r["email_address"]
@@ -1046,6 +1053,7 @@ def main():
     generated_at = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
 
     mailbox_configs = load_mailbox_configs()
+    configured = {c["email_address"] for c in mailbox_configs if c.get("email_address")}
     if args.only:
         mailbox_configs = [
             c for c in mailbox_configs
@@ -1086,7 +1094,7 @@ def main():
     if total_count == 0 and total_auto == 0 and not send_if_empty:
         logging.info("No spam emails found and SEND_IF_EMPTY is false. Digest will not be sent.")
         if not args.dry_run:
-            save_state(results, generated_at, total_count=0)
+            save_state(results, generated_at, total_count=0, configured=configured)
         sys.exit(0)
 
     classify_with_ai(results)
@@ -1198,7 +1206,7 @@ def main():
     if args.dry_run:
         logging.info("Dry-run mode: state file not updated.")
     else:
-        save_state(results, generated_at, total_count=total_count)
+        save_state(results, generated_at, total_count=total_count, configured=configured)
 
 
 if __name__ == "__main__":
